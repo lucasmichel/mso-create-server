@@ -1,0 +1,43 @@
+# Instruções para agentes — mso-create-server
+
+Este repositório contém os scripts e a documentação de preparação dos hosts
+Linux do MSO. O perfil especialista está em `.codex/agents/mso-linux-platform.toml`;
+a skill operacional comum está em `.agents/skills/mso-linux-platform/SKILL.md`.
+
+## Regras do projeto
+
+- Leia `README.md`, os scripts relevantes e a skill de plataforma antes de
+  mudar procedimentos de host, rede, SSH, firewall, Docker ou bancos.
+- Os scripts atuais exigem Ubuntu 26.04 (`resolute`). Confirme `/etc/os-release`
+  no host e a versão dos pacotes antes de sugerir atualizações da matriz.
+- Desenvolvimento Linux/WSL usa Docker rootless. Não use `sudo docker` nem o
+  daemon rootful na stack de desenvolvimento. VPSs de HML/PRD usam os scripts
+  com Docker Engine de sistema; são hosts separados e não compartilham dados,
+  segredos, volumes ou alertas.
+- HML mantém PostgreSQL 18 e Redis no host, hoje limitados a loopback nas portas
+  15432/16379. Containers não alcançam esses listeners por loopback. Não abra
+  as portas publicamente; só proponha acesso após determinar interface, origem,
+  autenticação e regras de firewall.
+- O checkout do produto ainda não tem Composes aplicáveis de HML/PRD. Não
+  declare esses ambientes prontos para tráfego ou dados reais e não copie o
+  antigo laboratório de `infra/environments/dev/` para VPSs novas.
+- `mso-observability` e `mso-server-monitoring` têm fluxos e dependências
+  próprios. Não os instale ou conecte implicitamente; confirme contratos,
+  domínio, segredos e exposição antes de propor integração.
+- Nunca exponha nem versione `.env`, chaves privadas, tokens, senhas ou dados de
+  acesso. Não copie valores de arquivos privados de documentação para scripts,
+  exemplos, logs ou respostas.
+- Mantenha scripts idempotentes e com falha segura. Antes de alterar serviços,
+  configurações ou dados existentes, identifique a propriedade, faça backup
+  recuperável e preserve serviços desconhecidos. Não apague clusters, volumes
+  ou regras para fazer o provisionamento prosseguir.
+- Para SSH, exija conta administrativa individual sem login SSH de root e
+  autenticação por chave. Nunca desative a rota de acesso atual antes de testar
+  a nova chave em uma segunda sessão e validar `sshd -t`; preserve o console do
+  provedor e a regra do firewall para a porta ativa.
+- Para firewall, revise regras do host, do provedor, IPv4/IPv6, publicação e
+  encaminhamento de portas do Docker. UFW isolado não comprova contenção de
+  portas publicadas por containers.
+- Ao alterar política operacional, atualize `README.md` no mesmo ciclo. Informe
+  arquivos, comandos afetados, verificações executadas e pendências. Não rode
+  provisionamento contra VPSs nem comandos destrutivos sem pedido explícito.
