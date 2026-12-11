@@ -16,19 +16,14 @@ stack de aplicação; depois, no usuário normal e na raiz do checkout, rode:
   make MSO_WSL_ROOTLESS=1 bootstrap-dev
 EOF
     exit 0 ;;
-  --check)
-    ambiente_require_ubuntu
-    printf 'Pré-voo OK: Ubuntu 26.04; seriam instalados Docker rootless, PostgreSQL 18 e Redis.\n'
-    exit 0 ;;
-  '') ;;
+  --check|'') ;;
   *) ambiente_fail "opção desconhecida: $1 (use --help)." ;;
 esac
 
-ambiente_require_root
-ambiente_require_ubuntu
-ambiente_install_base
+ambiente_begin dev "${1:-}"
+ambiente_install_base dev
 ambiente_install_docker rootless
-ambiente_install_host_data_packages
+ambiente_install_host_data_packages dev
 ambiente_setup_rootless_user
 
 cat <<'EOF'

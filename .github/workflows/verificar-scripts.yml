@@ -1,0 +1,18 @@
+name: Verificar scripts
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  bash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar sintaxe e fluxos sem provisionar o host
+        run: |
+          for script in ./*.sh ambientes/*.sh tests/*.sh; do
+            bash -n "$script" || exit
+          done
+          bash tests/bootstrap.sh

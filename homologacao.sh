@@ -15,19 +15,14 @@ não tem serviços versionados. Defina IP privado, rede dos containers e regras
 de acesso antes de permitir conexões dos containers aos bancos.
 EOF
     exit 0 ;;
-  --check)
-    ambiente_require_ubuntu
-    printf 'Pré-voo OK: Ubuntu 26.04; sem deploy automático da aplicação.\n'
-    exit 0 ;;
-  '') ;;
+  --check|'') ;;
   *) ambiente_fail "opção desconhecida: $1 (use --help)." ;;
 esac
 
-ambiente_require_root
-ambiente_require_ubuntu
-ambiente_install_base
+ambiente_begin hml "${1:-}"
+ambiente_install_base hml
 ambiente_install_docker rootful
-ambiente_install_host_data_packages
+ambiente_install_host_data_packages hml
 ambiente_configure_staging_data
 
 cat <<'EOF'

@@ -15,17 +15,12 @@ versionados. Aplique esses componentes somente após definir e revisar seus
 contratos em infra/environments/prod/.
 EOF
     exit 0 ;;
-  --check)
-    ambiente_require_ubuntu
-    printf 'Pré-voo OK: Ubuntu 26.04; nenhuma configuração de aplicação será presumida.\n'
-    exit 0 ;;
-  '') ;;
+  --check|'') ;;
   *) ambiente_fail "opção desconhecida: $1 (use --help)." ;;
 esac
 
-ambiente_require_root
-ambiente_require_ubuntu
-ambiente_install_base
+ambiente_begin prd "${1:-}"
+ambiente_install_base prd
 ambiente_install_docker rootful
 
 cat <<'EOF'
