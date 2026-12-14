@@ -1,3 +1,12 @@
 .env*
 *.pem
 *.key
+
+# Dados locais do OpenCode, nunca compartilhar autenticação ou dependências.
+/opencode.jsonc
+/.opencode/*
+!/.opencode/agents/
+/.opencode/agents/*
+!/.opencode/agents/mso-linux-platform.md
+/node_modules/
+/auth.json

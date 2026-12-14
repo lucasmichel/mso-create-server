@@ -41,3 +41,11 @@ a skill operacional comum está em `.agents/skills/mso-linux-platform/SKILL.md`.
 - Ao alterar política operacional, atualize `README.md` no mesmo ciclo. Informe
   arquivos, comandos afetados, verificações executadas e pendências. Não rode
   provisionamento contra VPSs nem comandos destrutivos sem pedido explícito.
+
+## OpenCode
+
+- Abra o OpenCode na raiz do Git. Use apenas o arquivo de configuração
+  opencode.json dessa raiz e as definições compartilháveis em .opencode/.
+- O perfil OpenCode Linux está em .opencode/agents/mso-linux-platform.md.
+  Ele referencia a mesma skill local que o perfil Codex. O catálogo geral
+  permanece em meusAgentes; não copie configurações pessoais, tokens ou caches.
