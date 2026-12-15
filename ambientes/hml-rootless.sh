@@ -20,7 +20,7 @@ hml_check_account() {
 }
 
 hml_as_user() {
-  runuser -u "$hml_user" -- env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$hml_home" \
+  setpriv --reuid "$hml_uid" --regid "$(id -g "$hml_user")" --init-groups env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$hml_home" \
     "XDG_RUNTIME_DIR=/run/user/$hml_uid" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$hml_uid/bus" \
     bash -s -- "$1" < "$SCRIPT_DIR/ambientes/hml-usuario.sh"
 }

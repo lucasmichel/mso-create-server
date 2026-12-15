@@ -294,7 +294,13 @@ ambiente_install_docker() {
 
 ambiente_setup_rootless_user() {
   loginctl enable-linger "$rootless_user"
-  systemctl start "user@${rootless_uid}.service"
+  systemctl start "user-runtime-dir@${rootless_uid}.service" "user@${rootless_uid}.service"
+  local gid runtime="/run/user/$rootless_uid"
+  gid="$(id -g "$rootless_user")"
+  [[ -d "$runtime" && ! -L "$runtime" && "$(stat -c %a:%u:%g -- "$runtime")" == "700:$rootless_uid:$gid" ]] ||
+    ambiente_fail 'runtime systemd do usuário rootless ausente ou com proprietário/permissão inesperada.'
+  # Não abrir/fechar sessão PAM durante a preparação de um serviço linger.
+  local identity=(setpriv --reuid "$rootless_uid" --regid "$gid" --init-groups)
   local user_env=(
     PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     "HOME=$rootless_home" "USER=$rootless_user" "LOGNAME=$rootless_user" SHELL=/bin/bash
@@ -303,10 +309,10 @@ ambiente_setup_rootless_user() {
   )
   if [[ ! -e "$rootless_home/.config/systemd/user/docker.service" ]]; then
     # Não herdar TMPDIR/XDG/DOCKER do operador nem começar no checkout dele.
-    runuser -u "$rootless_user" -- env -i "${user_env[@]}" \
+    "${identity[@]}" env -i "${user_env[@]}" \
       bash -c 'cd -- "$HOME"; exec dockerd-rootless-setuptool.sh install'
   fi
-  runuser -u "$rootless_user" -- env -i "${user_env[@]}" systemctl --user enable --now docker
+  "${identity[@]}" env -i "${user_env[@]}" systemctl --user enable --now docker
 }
 
 ambiente_install_host_data_packages() {
