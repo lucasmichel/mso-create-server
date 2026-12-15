@@ -40,6 +40,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "PID 1: $(ps -p 1 -o comm=)"
+          echo "systemd inicial: $(sudo systemctl is-system-running || true)"
+          system_state="$(sudo timeout 120s systemctl is-system-running --wait || true)"
+          echo "systemd depois da espera: $system_state"
+          if [[ "$system_state" != running && "$system_state" != degraded ]]; then
+            sudo systemctl list-jobs --no-pager
+            exit 1
+          fi
           sudo bash homologacao.sh --check
           sudo bash homologacao.sh
           sudo bash homologacao.sh --verify
