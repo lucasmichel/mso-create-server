@@ -80,3 +80,16 @@ jobs:
             --entrypoint psql postgres:18.7 -Xw -h /run/mso/postgres -p 15439 -U "$user" -d postgres -Atc 'SELECT current_user')"
           test "$result" = "$user"
           echo MSO_HML_ROOTLESS_BOOTSTRAP_OK
+      - name: Diagnóstico dos serviços no runner
+        if: failure()
+        shell: bash
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          if id -u mso-cerebro-hml >/dev/null 2>&1; then
+            uid="$(id -u mso-cerebro-hml)"
+            for unit in docker.service mso-hml-postgres.service mso-hml-redis.service; do
+              sudo journalctl "_UID=$uid" "_SYSTEMD_USER_UNIT=$unit" --no-pager --lines=45 || true
+            done
+          fi
+          sudo journalctl -k --no-pager --lines=120 | grep -Ei 'apparmor.*DENIED|rootlesskit|userns' || true
+          ls -l /usr/bin/rootlesskit /etc/apparmor.d/usr.bin.rootlesskit || true
