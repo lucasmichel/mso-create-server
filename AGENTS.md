@@ -10,17 +10,15 @@ a skill operacional comum está em `.agents/skills/mso-linux-platform/SKILL.md`.
   mudar procedimentos de host, rede, SSH, firewall, Docker ou bancos.
 - Os scripts atuais exigem Ubuntu 26.04 (`resolute`). Confirme `/etc/os-release`
   no host e a versão dos pacotes antes de sugerir atualizações da matriz.
-- Desenvolvimento Linux/WSL usa Docker rootless. Não use `sudo docker` nem o
-  daemon rootful na stack de desenvolvimento. VPSs de HML/PRD usam os scripts
-  com Docker Engine de sistema; são hosts separados e não compartilham dados,
-  segredos, volumes ou alertas.
-- HML mantém PostgreSQL 18 e Redis no host, hoje limitados a loopback nas portas
-  15432/16379. Containers não alcançam esses listeners por loopback. Não abra
-  as portas publicamente; só proponha acesso após determinar interface, origem,
-  autenticação e regras de firewall.
-- O checkout do produto ainda não tem Composes aplicáveis de HML/PRD. Não
-  declare esses ambientes prontos para tráfego ou dados reais e não copie o
-  antigo laboratório de `infra/environments/dev/` para VPSs novas.
+- Desenvolvimento Linux/WSL e a prévia privada HML usam Docker rootless. Não use
+  o daemon rootful para essas stacks. O perfil legado HML e o bootstrap inicial
+  de PRD usam Docker Engine de sistema; nunca compartilham dados ou segredos.
+- A prévia HML mantém PostgreSQL 18 e Redis com ACL em sockets Unix privados da
+  conta mso-cerebro-hml. O antigo loopback TCP 15432/16379 só existe no
+  perfil legado explícito. Não abra essas portas publicamente.
+- O checkout principal contém Compose para a prévia HML, sem implicar
+  promoção para dados reais ou PRD. Não copie a antiga área
+  `infra/environments/dev/` para VPSs novas.
 - `mso-observability` e `mso-server-monitoring` têm fluxos e dependências
   próprios. Não os instale ou conecte implicitamente; confirme contratos,
   domínio, segredos e exposição antes de propor integração.

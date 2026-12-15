@@ -188,7 +188,7 @@ origens externas não entram na configuração padrão do Ubuntu.
 
 ## 2. Copiar os scripts para a VPS
 
-Os entrypoints dependem de `ambientes/lib.sh`; copie também esse arquivo. Os
+Os entrypoints dependem dos arquivos em `ambientes/`; copie também essa pasta. Os
 exemplos abaixo incluem o script de auditoria.
 
 ### A partir de Linux ou WSL
@@ -200,7 +200,7 @@ cd /caminho/para/mso-create-server
 ssh msoadmin@IP_DA_VPS 'mkdir -p /home/msoadmin/mso-create-server/ambientes'
 scp README.md desenvolvimento.sh homologacao.sh producao.sh verificar.sh \
   msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/
-scp ambientes/lib.sh \
+scp ambientes/*.sh \
   msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/ambientes/
 ```
 
@@ -216,7 +216,7 @@ Set-Location 'C:\caminho\para\mso-create-server'
 ssh msoadmin@IP_DA_VPS "mkdir -p /home/msoadmin/mso-create-server/ambientes"
 scp .\README.md .\desenvolvimento.sh .\homologacao.sh .\producao.sh .\verificar.sh `
   msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/
-scp .\ambientes\lib.sh `
+scp .\ambientes\*.sh `
   msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/ambientes/
 ```
 
@@ -236,13 +236,12 @@ ls -l
 
 Antes de executar com `sudo`, confira a origem do checkout e a integridade dos
 arquivos. Use uma revisão verificada ou compare os SHA-256 de todos os scripts,
-incluindo `ambientes/lib.sh`, com um manifesto obtido de fonte confiável
+incluindo os arquivos em `ambientes/`, com um manifesto obtido de fonte confiável
 (`sha256sum -c SHA256SUMS` no destino e `Get-FileHash` para conferir no Windows).
 
 `--check` verifica Ubuntu, systemd, espaço mínimo de 2 GiB em `/` e `/var`,
 fontes APT, disponibilidade dos índices externos e conflitos do perfil. Em
-dev confere a conta e os intervalos subuid/subgid; em dev/HML identifica
-bancos preexistentes. O mesmo pré-voo é executado antes da instalação, sob
+dev confere a conta rootless; no perfil privado, verifica a conta HML e a propriedade do estado. Dev e HML legado identificam bancos preexistentes. O mesmo pré-voo é executado antes da instalação, sob
 lock. APT valida as fontes e os pacotes, e o bootstrap confere as impressões
 digitais dos keyrings Docker, PGDG e Redis.
 
@@ -275,36 +274,45 @@ make bootstrap-dev
 O script de desenvolvimento instala os pacotes do host e habilita o daemon
 rootless. Ele não clona o produto nem executa os comandos `make` por você.
 
-### Homologação — VPS
+### Homologação — prévia privada do Cérebro
 
-Execute o pré-voo e depois o provisionamento:
+Use uma VPS Ubuntu 26.04 nova ou um host descartável. Não converta a VPS
+ativa por este script. O pré-voo recusa Docker de sistema ativo e um
+`state` preexistente sem marcador deste bootstrap.
 
 ```bash
 cd /home/msoadmin/mso-create-server
 sudo bash homologacao.sh --check
 sudo bash homologacao.sh
+sudo bash homologacao.sh --verify
 ```
 
-O script instala Docker Engine/Compose, PostgreSQL 18 e Redis. Os bancos ficam
-ativos somente em loopback nas portas `15432` e `16379`; o script não abre o
-firewall e os containers ainda não conseguem acessá-los pelo loopback do host.
-Não abra essas portas para a Internet. Antes de conectar containers, defina o
-IP privado, a origem de rede dos containers, autenticação PostgreSQL/Redis,
-`pg_hba.conf` e as regras restritas de firewall.
+- Cria a conta não privilegiada `mso-cerebro-hml`, habilita o gerenciador
+  systemd de usuário no boot e prepara Docker/Compose **rootless**.
+- PostgreSQL 18 privado usa `state/run/postgres/.s.PGSQL.15439`, sem TCP.
+  Migração usa autenticação peer da conta de serviço; a aplicação usa
+  `mso_app` em `mso_hml_cerebro` com SCRAM, sem superuser ou BYPASSRLS.
+- Redis dedicado usa `state/run/redis/redis.sock`, sem TCP, com AOF.
+  Desabilita a conta padrão e exige ACL nomeada para `mso_app`, sem `KEYS`.
+  Cache e sessão usam bancos lógicos da mesma instância. A homologação de
+  promoção exige dimensionamento e desenho próprios, inclusive Redis em
+  instâncias distintas.
+- Gera somente segredos novos de teste em
+  `/home/mso-cerebro-hml/state` (modo 700): `api.env`, `front.env`,
+  `probe-credentials.json` e par JWT em `jwt/` (modo 600). Não imprime
+  senhas. Reexecuções preservam segredos e dados; divergências requerem
+  revisão, sem reinicializar volumes. Para restaurar dados existentes,
+  use o backup cifrado e as credenciais compatíveis do cofre.
+- `--verify` verifica o daemon e os sockets/acessos sem alterar o host.
+  Não inicia aplicações nem configura deploy, DNS, portas públicas ou
+  alertas. O procedimento de publicação e o ensaio de login e isolamento
+  seguem no runbook do repositório principal.
 
-O marcador `/var/lib/mso-provision/host-data` vincula a instalação dos bancos
-ao perfil desde o início. Reexecuções preservam os arquivos
-`*.pre-mso-staging` e verificam os listeners ativos. Hosts provisionados por
-versões antigas exigem revisão manual da propriedade dos bancos e das fontes
-APT antes de uma migração. Um `policy-rc.d` temporário do MSO pode ser
-recuperado pelo próprio bootstrap; políticas preexistentes de conteúdo
-diferente exigem revisão manual.
-
-SCRAM configura a geração de senhas novas no PostgreSQL. Redis em loopback
-ainda aceita conexões de processos locais sem ACL da aplicação. Antes de
-conectar a stack, defina usuários e ACL com segredos vindos do cofre. Avalie
-sockets Unix com permissões dedicadas se os clientes suportarem, ou redes
-privadas com autenticação e firewall restritos.
+**Compatibilidade histórica:** `sudo bash homologacao.sh --legacy-loopback
+[--check]` executa o instalador antigo com Docker de sistema e bancos em TCP
+loopback (15432/16379). Não é recuperação da prévia privada e não pode ser
+aplicado no mesmo host com a conta dedicada. Não exponha essas portas.
+O marcador legado continua em `/var/lib/mso-provision/host-data`.
 
 ### Produção — VPS
 
@@ -328,7 +336,7 @@ com o firewall do provedor e teste as portas de uma origem autorizada e de
 uma origem externa. A auditoria lista estado observado e depende das
 ferramentas instaladas no host.
 
-- Em HML e PRD, o daemon Docker novo usa logs de até 5 arquivos de 10 MiB
+- Em HML legado e PRD, o daemon Docker de sistema usa logs de até 5 arquivos de 10 MiB
   por container, `no-new-privileges`, `live-restore` e publicação padrão em
   loopback para bridges. A configuração é validada antes do primeiro start.
   Um `daemon.json` divergente exige revisão manual. Containers e redes
@@ -358,11 +366,10 @@ ferramentas instaladas no host.
 | Script | Pré-requisito | Resultado |
 | --- | --- | --- |
 | `desenvolvimento.sh` | Ubuntu 26.04, systemd funcional e uma conta Linux existente. | Docker rootless, Compose, PostgreSQL 18 e Redis no host; depois use o Makefile do produto. |
-| `homologacao.sh` | VPS Ubuntu 26.04 com `sudo`, SSH funcional e sem serviços/cluster de banco conflitantes. | Docker + Compose e PostgreSQL/Redis restritos a loopback; aplicação HML não é implantada. |
+| `homologacao.sh` | VPS Ubuntu 26.04 com `sudo`, SSH funcional e sem Docker rootful ativo. | Prévia privada: Docker rootless e bancos por sockets da conta dedicada; não implanta aplicações. |
 | `producao.sh` | VPS Ubuntu 26.04 com `sudo` e SSH funcional. | Docker + Compose; aplicação, banco, firewall, backup e observabilidade ainda precisam de configuração aprovada. |
 | `verificar.sh` | Ubuntu com `sudo`. | Auditoria de SSH, rede, firewall, Docker, atualizações e recursos. |
 
-Os scripts não alteram SSH, firewall, contas humanas, segredos de aplicação ou
-deploys. O repositório `mso-observability` possui seu próprio fluxo. O legado
+Os scripts não alteram SSH, firewall, contas humanas ou deploys. O perfil privado gera somente os segredos locais da prévia quando ainda não existem. O repositório `mso-observability` possui seu próprio fluxo. O legado
 `mso-server-monitoring` depende de decisões de integração com Traefik/MariaDB;
 nenhum deles é iniciado por estes scripts.

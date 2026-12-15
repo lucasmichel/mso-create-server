@@ -15,10 +15,10 @@ decisões de topologia, consulte `docs/01-infraestrutura/INFRAESTRUTURA.md` e
 - **Desenvolvimento Linux/WSL:** Docker Engine rootless, contexto `rootless` e
   `MSO_WSL_ROOTLESS=1`. PostgreSQL 18/Redis locais são serviços do usuário e
   aceitam sockets Unix; não use `sudo docker` nem listeners TCP para esse fluxo.
-- **Homologação:** VPS isolada, Docker Engine do sistema e PostgreSQL 18/Redis
-  no host. O script mantém os bancos em loopback nas portas 15432/16379. Os
-  containers não podem usar o loopback do host; mantenha-o assim até aprovar
-  interface privada, origens, autenticação e firewall.
+- **Homologação privada:** VPS isolada, Docker Engine rootless na conta
+  mso-cerebro-hml, PostgreSQL 18 e Redis ACL por sockets Unix privados. O
+  perfil rootful em TCP loopback só é acessado por `--legacy-loopback`;
+  não reproduz a prévia do Cérebro nem deve coexistir com ela.
 - **Produção:** existe somente bootstrap básico de Docker. Não há Compose de
   aplicação nem procedimento de dados versionado; não declare o host liberado.
 - **Observabilidade:** `mso-observability` mantém uma central própria. O

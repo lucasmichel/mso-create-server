@@ -196,7 +196,7 @@ ambiente_preflight() {
 }
 
 ambiente_apt() {
-  DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 "$@"
+  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=300 "$@"
 }
 
 ambiente_install_base() {
@@ -229,16 +229,21 @@ ambiente_with_policy() (
 
 ambiente_validate_key() {
   local actual
-  actual="$(gpg --batch --no-options --no-keyring --homedir "$3" --with-colons --show-keys "$1" |
+  actual="$(gpg --batch --no-autostart --no-options --no-keyring --homedir "$3" --with-colons --show-keys "$1" |
     awk -F: '$1 == "pub" { primary=1; next } $1 == "fpr" && primary { print $10; primary=0 }')"
   [[ "$actual" == "$2" ]] || ambiente_fail "fingerprint inesperado no keyring $1."
 }
 
 ambiente_install_key() (
-  local path="$1" url="$2" fingerprint="$3" tmp
-  install -d -m 0755 "$(dirname "$path")"
-  tmp="$(mktemp -d "$(dirname "$path")/.mso-key.XXXXXX")"
-  trap 'rm -f -- "$tmp/download" "$tmp/keyring"; rmdir -- "$tmp"' EXIT
+  local path="$1" url="$2" fingerprint="$3" tmp parent
+  parent="$(dirname -- "$path")"
+  install -d -m 0755 "$parent"
+  tmp="$(mktemp -d "$parent/.mso-key.XXXXXX")"
+  # GnuPG can create trustdb/keybox metadata while inspecting a key.
+  # Only remove the private directory created by this invocation.
+  trap 'if [[ -d "$tmp" && ! -L "$tmp" && "$(dirname -- "$tmp")" == "$parent" && "${tmp##*/}" == .mso-key.* ]]; then
+    rm -rf -- "$tmp"
+  fi' EXIT
   [[ ! -L "$path" ]] || ambiente_fail "link simbólico inesperado em $path."
   if [[ -e "$path" ]]; then
     ambiente_validate_key "$path" "$fingerprint" "$tmp"
@@ -247,7 +252,7 @@ ambiente_install_key() (
   ambiente_fetch -o "$tmp/download" "$url"
   ambiente_validate_key "$tmp/download" "$fingerprint" "$tmp"
   if [[ "$path" == *.gpg ]]; then
-    gpg --batch --no-options --homedir "$tmp" --dearmor -o "$tmp/keyring" "$tmp/download"
+    gpg --batch --no-autostart --no-options --homedir "$tmp" --dearmor -o "$tmp/keyring" "$tmp/download"
   else
     mv -- "$tmp/download" "$tmp/keyring"
   fi

@@ -72,4 +72,11 @@ jobs:
           fi
           test -z "$("${pg[@]}" -c 'SHOW listen_addresses')"
           test "$("${pg[@]}" -c 'SELECT current_user')" = "$user"
+          engine=(sudo -u "$user" env "XDG_RUNTIME_DIR=/run/user/$uid" docker --host "unix:///run/user/$uid/docker.sock")
+          # Mesmo mapeamento de UID do PHP-FPM, sem instalar nem subir o Cérebro.
+          result="$("${engine[@]}" run --rm --network none --user 0:0 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,src=$state/run,dst=/run/mso,readonly" \
+            --entrypoint psql postgres:18.7 -Xw -h /run/mso/postgres -p 15439 -U "$user" -d postgres -Atc 'SELECT current_user')"
+          test "$result" = "$user"
           echo MSO_HML_ROOTLESS_BOOTSTRAP_OK
