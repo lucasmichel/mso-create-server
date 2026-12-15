@@ -87,6 +87,15 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           if id -u mso-cerebro-hml >/dev/null 2>&1; then
             uid="$(id -u mso-cerebro-hml)"
+            runtime="/run/user/$uid"
+            sudo stat -c '%a %u:%g %n' "$runtime" || true
+            sudo findmnt -T "$runtime" -o TARGET,FSTYPE,OPTIONS || true
+            sudo loginctl show-user "$uid" -p RuntimePath -p Linger -p State || true
+            sudo systemctl show "user@$uid.service" -p AppArmorProfile -p ProtectHome -p ProtectSystem -p PrivateUsers || true
+            uenv=(sudo -u mso-cerebro-hml env "XDG_RUNTIME_DIR=$runtime" "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus")
+            "${uenv[@]}" bash -c 'printf "shell write="; test -w "$XDG_RUNTIME_DIR" && echo yes || echo no' || true
+            "${uenv[@]}" systemctl --user show docker.service -p User -p AppArmorProfile -p ProtectSystem -p ProtectHome -p PrivateUsers -p DropInPaths || true
+            timeout 10s "${uenv[@]}" systemd-run --user --wait --pipe --quiet /bin/bash -c 'printf "unit write="; test -w "$XDG_RUNTIME_DIR" && echo yes || echo no' || true
             for unit in docker.service mso-hml-postgres.service mso-hml-redis.service; do
               sudo journalctl "_UID=$uid" "_SYSTEMD_USER_UNIT=$unit" --no-pager --lines=45 || true
             done
