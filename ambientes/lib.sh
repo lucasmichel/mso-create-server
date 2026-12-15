@@ -196,7 +196,7 @@ ambiente_preflight() {
 }
 
 ambiente_apt() {
-  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=300 "$@"
+  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1 apt-get -o DPkg::Lock::Timeout=300 "$@"
 }
 
 ambiente_install_base() {
@@ -296,13 +296,17 @@ ambiente_setup_rootless_user() {
   loginctl enable-linger "$rootless_user"
   systemctl start "user@${rootless_uid}.service"
   local user_env=(
-    "HOME=$rootless_home" "XDG_RUNTIME_DIR=/run/user/$rootless_uid"
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    "HOME=$rootless_home" "USER=$rootless_user" "LOGNAME=$rootless_user" SHELL=/bin/bash
+    "XDG_RUNTIME_DIR=/run/user/$rootless_uid"
     "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$rootless_uid/bus"
   )
   if [[ ! -e "$rootless_home/.config/systemd/user/docker.service" ]]; then
-    runuser -u "$rootless_user" -- env "${user_env[@]}" dockerd-rootless-setuptool.sh install
+    # Não herdar TMPDIR/XDG/DOCKER do operador nem começar no checkout dele.
+    runuser -u "$rootless_user" -- env -i "${user_env[@]}" \
+      bash -c 'cd -- "$HOME"; exec dockerd-rootless-setuptool.sh install'
   fi
-  runuser -u "$rootless_user" -- env "${user_env[@]}" systemctl --user enable --now docker
+  runuser -u "$rootless_user" -- env -i "${user_env[@]}" systemctl --user enable --now docker
 }
 
 ambiente_install_host_data_packages() {
