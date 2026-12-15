@@ -1,0 +1,67 @@
+name: Teste do bootstrap privado de homologação
+
+on:
+  push:
+    branches: [teste/hml-rootless]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hml-rootless:
+    name: Bootstrap repetível (Ubuntu 26.04)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Isolar os pacotes preinstalados do runner descartável
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo systemctl stop docker.service docker.socket
+          sudo systemctl stop postgresql.service redis-server.service 2>/dev/null || true
+          # O script mantém sua própria configuração APT e recusa fontes duplicadas.
+          backup="$RUNNER_TEMP/mso-ci-apt-sources"
+          mkdir -p "$backup"
+          for f in /etc/apt/sources.list.d/{docker,pgdg,postgresql,redis}.{list,sources}; do
+            if [[ -f "$f" ]] && grep -Eq 'download\.docker\.com|apt\.postgresql\.org|packages\.redis\.io' "$f"; then
+              sudo mv -- "$f" "$backup/"
+            fi
+          done
+          if [[ -f /etc/docker/daemon.json ]]; then
+            sudo mv -- /etc/docker/daemon.json "$backup/docker-daemon.json"
+          fi
+      - name: Provisionar duas vezes e verificar o contrato privado
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash homologacao.sh --check
+          sudo bash homologacao.sh
+          sudo bash homologacao.sh --verify
+          user=mso-cerebro-hml
+          state="/home/$user/state"
+          baseline="$(sudo sha256sum "$state/api.env" "$state/front.env" "$state/probe-credentials.json")"
+          pg=(sudo -u "$user" /usr/lib/postgresql/18/bin/psql -Xw -h "$state/run/postgres" -p 15439 -U "$user" -d postgres -At -v ON_ERROR_STOP=1)
+          "${pg[@]}" -qc 'CREATE TABLE mso_smoke_preservacao (id integer PRIMARY KEY); INSERT INTO mso_smoke_preservacao VALUES (42)'
+          sudo bash homologacao.sh
+          test "$("${pg[@]}" -c 'SELECT id FROM mso_smoke_preservacao')" = 42
+          sudo bash homologacao.sh --verify
+          test "$baseline" = "$(sudo sha256sum "$state/api.env" "$state/front.env" "$state/probe-credentials.json")"
+          uid="$(id -u "$user")"
+          state="/home/$user/state"
+          sudo test -S "$state/run/postgres/.s.PGSQL.15439"
+          sudo test -S "$state/run/redis/redis.sock"
+          sudo -u "$user" env "XDG_RUNTIME_DIR=/run/user/$uid" \
+            "DOCKER_HOST=unix:///run/user/$uid/docker.sock" \
+            docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' | grep -x name=rootless
+          if sudo systemctl is-active --quiet docker.service || sudo systemctl is-active --quiet docker.socket; then
+            exit 1
+          fi
+          test -z "$("${pg[@]}" -c 'SHOW listen_addresses')"
+          test "$("${pg[@]}" -c 'SELECT current_user')" = "$user"
+          echo MSO_HML_ROOTLESS_BOOTSTRAP_OK

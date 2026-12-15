@@ -167,7 +167,9 @@ ambiente_preflight() {
 
   ambiente_existing_matches "$policy_rc" ambiente_policy
   ambiente_check_source "$docker_source" download.docker.com ambiente_docker_source
-  if [[ "$profile" == dev ]]; then
+  if [[ "$profile" == hml-rootless ]]; then
+    hml_preflight
+  elif [[ "$profile" == dev ]]; then
     ambiente_rootless_user
     if systemctl is-active --quiet docker.service || systemctl is-active --quiet docker.socket; then
       ambiente_fail 'Docker rootful está ativo no host de desenvolvimento.'
@@ -179,7 +181,7 @@ ambiente_preflight() {
       ambiente_fail 'Docker ativo sem a configuração MSO. Planeje a migração manualmente.'
     fi
   fi
-  if [[ "$profile" != prd ]]; then
+  if [[ "$profile" != prd && "$profile" != hml-rootless ]]; then
     ambiente_check_data "$profile"
     ambiente_check_source "$pgdg_source" apt.postgresql.org ambiente_pgdg_source
     ambiente_check_source "$redis_source" packages.redis.io ambiente_redis_source
@@ -202,6 +204,8 @@ ambiente_install_base() {
   local packages=(ca-certificates curl gnupg)
   if [[ "$1" == dev ]]; then
     packages+=(git make openssl)
+  elif [[ "$1" == hml-rootless ]]; then
+    packages+=(openssl python3)
   fi
   ambiente_apt install -y --no-install-recommends "${packages[@]}"
 }
