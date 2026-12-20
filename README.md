@@ -366,3 +366,27 @@ Os scripts não alteram SSH, firewall, contas humanas, segredos de aplicação o
 deploys. O repositório `mso-observability` possui seu próprio fluxo. O legado
 `mso-server-monitoring` depende de decisões de integração com Traefik/MariaDB;
 nenhum deles é iniciado por estes scripts.
+
+## Evidência de bootstrap
+
+No checkout de revisão, rode a validação usada pelo CI, sem provisionar o host:
+
+```bash
+for script in ./*.sh ambientes/*.sh tests/*.sh; do bash -n "$script" || exit; done
+bash tests/bootstrap.sh
+```
+
+O fixture usa arquivo temporário para a política de serviços e simula o
+preflight; ele verifica a restauração da política e os códigos de retorno na
+falha. Não execute os scripts sem `--help` ou `--check` apenas para obter uma
+prova. `--check` mostra o resultado das pré-condições de um host observado;
+não prova instalação, idempotência real nem restauração operante.
+
+| Critério | Prova que permite comprovar |
+| --- | --- |
+| Sintaxe e rejeição de argumento inválido | Saídas de `bash -n` e do fixture, sem provisionar. |
+| Recuperação simulada após falha | Mesmo fixture verifica código de retorno e restauração/remoção de `policy-rc.d` temporário. |
+| Pré-condições do alvo | `--check` do perfil no alvo autorizado; registre versão do Ubuntu, perfil e resultado, sem segredos. |
+| Bootstrap pronto para o perfil | Pré-condições e pós-checagens reais aprovadas; verifique listeners, daemon esperado, conexões e acessos aplicáveis. Sem ensaio real autorizado, marque `não verificado`. |
+
+Registre cada critério como `comprovado`, `reprovado`, `não verificado` ou `não se aplica` com justificativa. Informe revisão, perfil, ambiente, comando, resultado, lacunas e recuperação realmente testada. Para correção de falha, transforme o cenário em teste repetível (ou documente a impossibilidade e o roteiro manual), mantendo a mesma entrada para comparar antes e depois. Um CI verde não autoriza rodar bootstrap contra VPS nem promove perfil ou release por si só.

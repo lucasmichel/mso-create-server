@@ -49,3 +49,14 @@ a skill operacional comum está em `.agents/skills/mso-linux-platform/SKILL.md`.
 - O perfil OpenCode Linux está em .opencode/agents/mso-linux-platform.md.
   Ele referencia a mesma skill local que o perfil Codex. O catálogo geral
   permanece em meusAgentes; não copie configurações pessoais, tokens ou caches.
+
+## Evidência de aceite
+
+- Para cada critério de bootstrap, registre perfil, revisão, ambiente,
+  comando, saída ou código de retorno e resultado observado. Use os estados
+  `comprovado`, `reprovado`, `não verificado` e `não se aplica` (com justificativa).
+- Sintaxe, fixtures, `--check` e execução em host são provas diferentes. Não
+  declare host pronto sem os critérios operacionais aplicáveis comprovados.
+- Para falha corrigida, preserve o cenário e o teste de regressão; use os
+  mesmos dados antes e depois. Se faltar prova ou aprovação exigida, deixe
+  pendente. Veja o [roteiro de validação](README.md#evidência-de-bootstrap).
