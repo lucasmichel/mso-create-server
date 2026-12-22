@@ -1,0 +1,23 @@
+default_permissions = "mso_rootless"
+
+[features]
+network_proxy = true
+
+[shell_environment_policy.set]
+DOCKER_CONTEXT = "rootless"
+MSO_WSL_ROOTLESS = "1"
+
+[permissions.mso_rootless]
+description = "MSO development with access to the Docker rootless socket"
+extends = ":workspace"
+
+[permissions.mso_rootless.network]
+enabled = true
+allow_upstream_proxy = false
+allow_local_binding = false
+enable_socks5 = false
+enable_socks5_udp = false
+dangerously_allow_all_unix_sockets = false
+
+[permissions.mso_rootless.network.unix_sockets]
+"/run/user/1000/docker.sock" = "allow"
