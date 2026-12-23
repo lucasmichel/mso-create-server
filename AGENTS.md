@@ -56,3 +56,11 @@ a skill operacional comum está em `.agents/skills/mso-linux-platform/SKILL.md`.
   declare host pronto sem os critérios operacionais aplicáveis comprovados.
 - Para falha corrigida, comece pelo menor teste reproduzível com os mesmos dados antes/depois e depois rode o gate aplicável. Registre checkpoint de tarefa longa e logs filtrados, sem segredos. Se faltar prova ou aprovação exigida, deixe
   pendente. Veja o [roteiro de validação](README.md#evidência-de-bootstrap).
+
+## Roteamento de agentes Codex — custo e risco
+
+Antes de agir, classifique a solicitação: implementação, correção, revisão ou tarefa simples/documentação; classifique risco (normal/crítico). Planeje com Luna High. Para tarefa direta de baixo risco, prefira Luna Medium ao abrir a sessão; se já estiver em High, execute diretamente, sem delegar só para trocar esforço. Em dúvida sobre o risco, adote a classificação mais conservadora. Implementação/bug: Luna High no escopo pertinente; prove regressão e execute o gate. Revisão sem pedido de correção: somente leitura e achados concretos, não edite.
+
+Para mudanças críticas (segurança, autorização, tenant, dados/migrations/seeders, inicialização/infra de risco ou financeiro), delegue explicitamente ao perfil Astra High **independente do executor**; aguarde o resultado antes do aceite. Trate falha/lacuna com correção focada e nova revisão pertinente. Não execute operações destrutivas ou publique sem as autorizações aplicáveis. Se um perfil/modelo estiver indisponível, registre bloqueio do aceite crítico, sem simulá-lo. O orquestrador não troca seu próprio modelo automaticamente; o seletor da sessão controla o principal, os perfis TOML controlam os subagentes. Use Max apenas se necessário e autorizado pelo usuário; não lance agentes paralelos por ritual. Retorne resumos com critérios, comandos/exit codes e lacunas; não confunda escolha de modelo com prova de qualidade.
+
+Planejamento/implementação/diagnóstico Linux: mso_linux_platform. Revisão comum: Luna High. Alteração de segurança, acesso, firewall, bancos, bootstrap, dados ou deploy: mso_platform_critical_reviewer.

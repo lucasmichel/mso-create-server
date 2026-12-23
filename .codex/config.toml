@@ -1,3 +1,6 @@
+model = "gpt-6-luna"
+model_reasoning_effort = "high"
+
 default_permissions = "mso_rootless"
 
 [features]
@@ -21,3 +24,8 @@ dangerously_allow_all_unix_sockets = false
 
 [permissions.mso_rootless.network.unix_sockets]
 "/run/user/1000/docker.sock" = "allow"
+
+[agents]
+default_subagent_model = "gpt-6-luna"
+default_subagent_reasoning_effort = "high"
+max_concurrent_threads_per_session = 2
