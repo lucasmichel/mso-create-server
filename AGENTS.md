@@ -6,8 +6,7 @@ a skill operacional comum está em `.agents/skills/mso-linux-platform/SKILL.md`.
 
 ## Regras do projeto
 
-- Leia `README.md`, os scripts relevantes e a skill de plataforma antes de
-  mudar procedimentos de host, rede, SSH, firewall, Docker ou bancos.
+- Para host, rede, SSH, firewall, Docker ou bancos, use a skill de plataforma; leia README e scripts pertinentes ao alvo, não todo o repositório.
 - Os scripts atuais exigem Ubuntu 26.04 (`resolute`). Confirme `/etc/os-release`
   no host e a versão dos pacotes antes de sugerir atualizações da matriz.
 - Desenvolvimento Linux/WSL usa Docker rootless. Não use `sudo docker` nem o
@@ -18,9 +17,7 @@ a skill operacional comum está em `.agents/skills/mso-linux-platform/SKILL.md`.
   15432/16379. Containers não alcançam esses listeners por loopback. Não abra
   as portas publicamente; só proponha acesso após determinar interface, origem,
   autenticação e regras de firewall.
-- O checkout do produto ainda não tem Composes aplicáveis de HML/PRD. Não
-  declare esses ambientes prontos para tráfego ou dados reais e não copie o
-  antigo laboratório de `infra/environments/dev/` para VPSs novas.
+- Confirme Composes aplicáveis e provas atuais no checkout do produto. Não declare HML/PRD prontos sem evidência nem copie o laboratório `infra/environments/dev/` para VPSs novas.
 - `mso-observability` e `mso-server-monitoring` têm fluxos e dependências
   próprios. Não os instale ou conecte implicitamente; confirme contratos,
   domínio, segredos e exposição antes de propor integração.
@@ -57,6 +54,5 @@ a skill operacional comum está em `.agents/skills/mso-linux-platform/SKILL.md`.
   `comprovado`, `reprovado`, `não verificado` e `não se aplica` (com justificativa).
 - Sintaxe, fixtures, `--check` e execução em host são provas diferentes. Não
   declare host pronto sem os critérios operacionais aplicáveis comprovados.
-- Para falha corrigida, preserve o cenário e o teste de regressão; use os
-  mesmos dados antes e depois. Se faltar prova ou aprovação exigida, deixe
+- Para falha corrigida, comece pelo menor teste reproduzível com os mesmos dados antes/depois e depois rode o gate aplicável. Registre checkpoint de tarefa longa e logs filtrados, sem segredos. Se faltar prova ou aprovação exigida, deixe
   pendente. Veja o [roteiro de validação](README.md#evidência-de-bootstrap).
