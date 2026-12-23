@@ -1,5 +1,5 @@
 model = "gpt-6-luna"
-model_reasoning_effort = "high"
+model_reasoning_effort = "medium"
 
 default_permissions = "mso_rootless"
 
@@ -27,5 +27,5 @@ dangerously_allow_all_unix_sockets = false
 
 [agents]
 default_subagent_model = "gpt-6-luna"
-default_subagent_reasoning_effort = "high"
-max_concurrent_threads_per_session = 2
+default_subagent_reasoning_effort = "medium"
+max_concurrent_threads_per_session = 1

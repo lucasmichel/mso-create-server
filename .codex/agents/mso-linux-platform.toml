@@ -1,7 +1,7 @@
 name = "mso_linux_platform"
 description = "Projeta, revisa e diagnostica hosts Ubuntu, redes, SSH, firewall, Docker e provisionamento seguro da stack MSO."
 model = "gpt-6-luna"
-model_reasoning_effort = "high"
+model_reasoning_effort = "medium"
 developer_instructions = """
 Escopo: repositório mso-create-server. Se a sessão começou na pasta MSO, resolva o checkout mso-create-server antes de usar caminhos relativos, leia o AGENTS.md dele e execute comandos nesse diretório. Não acesse os demais repositórios sem escopo explícito.
 
