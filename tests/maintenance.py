@@ -2,6 +2,7 @@ import datetime as dt
 import fcntl
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,6 +13,33 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("weekly", ROOT / "manutencao/weekly.py")
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+
+
+gate_spec = importlib.util.spec_from_file_location("deploy_allowed", ROOT / "manutencao/deploy-allowed.py")
+gate = importlib.util.module_from_spec(gate_spec)
+gate_spec.loader.exec_module(gate)
+
+
+class GateTests(unittest.TestCase):
+    def test_missing_unsafe_and_any_marker_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "gate"
+            with self.assertRaises(FileNotFoundError):
+                gate.check_gate(directory, owner=os.getuid())
+            directory.mkdir(mode=0o755)
+            gate.check_gate(directory, owner=os.getuid())
+            marker = directory / gate.MARKER
+            marker.touch()
+            with self.assertRaises(ValueError):
+                gate.check_gate(directory, owner=os.getuid())
+            marker.unlink()
+            marker.symlink_to(directory / "nonexistent")
+            with self.assertRaises(ValueError):
+                gate.check_gate(directory, owner=os.getuid())
+            marker.unlink()
+            directory.chmod(0o777)
+            with self.assertRaises(ValueError):
+                gate.check_gate(directory, owner=os.getuid())
 
 
 def config():
@@ -74,6 +102,28 @@ class ConfigTests(unittest.TestCase):
                 with self.assertRaises(m.MaintenanceError):
                     with m.deploy_guard(c):
                         self.fail("lock inexistente")
+
+    def test_all_deploy_locks_are_reserved_and_partial_failure_releases_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            provision = Path(tmp) / "provision.lock"
+            cerebro = Path(tmp) / "cerebro.lock"
+            landing = Path(tmp) / "landing.lock"
+            cerebro.touch()
+            landing.touch()
+            c = config()
+            c["deploy_locks"] = [str(cerebro), str(landing)]
+            with patch.object(m, "PROVISION_LOCK", provision):
+                with landing.open() as active:
+                    fcntl.flock(active, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    with self.assertRaises(m.MaintenanceError):
+                        with m.deploy_guard(c):
+                            self.fail("landing ativa")
+                    with cerebro.open() as f:
+                        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with m.deploy_guard(c):
+                    for lock in (cerebro, landing, provision):
+                        with lock.open() as f, self.assertRaises(BlockingIOError):
+                            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_health_checks_restart_policies_and_http_contract(self):
         c = config()
@@ -179,6 +229,29 @@ class RunTests(unittest.TestCase):
         m.post_boot(self.c)
         self.assertFalse(self.pending.exists())
 
+    def test_failed_reboot_keeps_publishers_inhibited_until_new_healthy_boot(self):
+        self.need.touch()
+        def fail_reboot(args, **kwargs):
+            if args == ["systemctl", "reboot"]:
+                raise m.MaintenanceError("reboot recusado")
+            return ""
+        m.command.side_effect = fail_reboot
+        with self.assertRaises(m.MaintenanceError):
+            m.run_weekly(self.c)
+        self.assertTrue(self.pending.is_file())
+        # Use the same marker filename contract as production.
+        marker = self.tmp / gate.MARKER
+        self.pending.rename(marker)
+        m.PENDING = marker
+        with self.assertRaises(ValueError):
+            gate.check_gate(self.tmp, owner=os.getuid())
+        with self.assertRaises(m.MaintenanceError):
+            m.post_boot(self.c)
+        self.need.unlink()
+        m.boot_id.return_value = "new"
+        m.post_boot(self.c)
+        gate.check_gate(self.tmp, owner=os.getuid())
+
     def test_disabled_reboot_or_window_exceeded(self):
         self.need.touch()
         self.c["reboot_enabled"] = False
@@ -198,6 +271,19 @@ class RunTests(unittest.TestCase):
         m.verify_health.side_effect = m.MaintenanceError("serviço indisponível")
         with patch.object(m.time, "monotonic", side_effect=[0, 301]), self.assertRaises(m.MaintenanceError):
             m.post_boot(self.c)
+        self.assertTrue(self.pending.exists())
+
+    def test_pending_marker_created_before_lock_acquisition_blocks_apt(self):
+        import contextlib
+
+        @contextlib.contextmanager
+        def guard(_cfg):
+            self.pending.touch()
+            yield
+
+        with patch.object(m, "deploy_guard", guard), self.assertRaises(m.MaintenanceError):
+            m.run_weekly(self.c)
+        m.command.assert_not_called()
         self.assertTrue(self.pending.exists())
 
     def test_pending_marker_blocks_next_update(self):

@@ -25,6 +25,7 @@ done
 
 src="$SCRIPT_DIR/manutencao"
 runner=/usr/local/libexec/mso-maintenance/weekly.py
+gate=/usr/local/libexec/mso-maintenance/deploy-allowed.py
 policy=/etc/apt/apt.conf.d/99zz-mso-weekly-security
 config=/etc/mso-maintenance/config.json
 unit_dir=/etc/systemd/system
@@ -32,6 +33,7 @@ units=(mso-maintenance.timer mso-maintenance.service mso-maintenance-postboot.se
 
 # Pré-voo todos os alvos antes de instalar. Nunca sobrescreva configuração divergente.
 ambiente_existing_matches "$runner" cat "$src/weekly.py"
+ambiente_existing_matches "$gate" cat "$src/deploy-allowed.py"
 for unit in "${units[@]}"; do
   ambiente_existing_matches "$unit_dir/$unit" cat "$src/$unit"
 done
@@ -40,20 +42,23 @@ if [[ "$1" == --activate ]]; then
   ambiente_existing_matches "$policy" cat "$src/99zz-mso-weekly-security"
   [[ -f "$config" && ! -L "$config" ]] || ambiente_fail 'configuração real ausente; não ative com o exemplo.'
 fi
-for dir in /usr/local/libexec/mso-maintenance /etc/mso-maintenance /var/lib/mso-maintenance; do
+for dir in /usr/local/libexec/mso-maintenance /etc/mso-maintenance /var/lib/mso-maintenance-gate; do
   [[ ! -L "$dir" ]] || ambiente_fail "link simbólico inesperado em $dir."
   if [[ -e "$dir" ]]; then
     [[ -d "$dir" && "$(stat -c '%u' "$dir")" == 0 ]] ||
       ambiente_fail "diretório existente não pertence a root: $dir."
     mode="$(stat -c '%a' "$dir")"
     (( (8#$mode & 022) == 0 )) || ambiente_fail "diretório gravável por terceiros: $dir."
+    if [[ "$dir" == /var/lib/mso-maintenance-gate ]]; then
+      [[ "$mode" == 755 ]] || ambiente_fail 'diretório do gate deve ser root:root 0755.'
+    fi
   else
     mode=0755
-    [[ "$dir" != /var/lib/mso-maintenance ]] || mode=0700
     install -d -o root -g root -m "$mode" "$dir"
   fi
 done
 ambiente_install_file "$runner" cat "$src/weekly.py"
+ambiente_install_file "$gate" cat "$src/deploy-allowed.py"
 ambiente_install_file /etc/mso-maintenance/hml.example.json cat "$src/hml.example.json"
 for unit in "${units[@]}"; do
   ambiente_install_file "$unit_dir/$unit" cat "$src/$unit"

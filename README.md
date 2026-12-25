@@ -386,17 +386,40 @@ ativação. Em uma VPS existente, não reexecute o provisionamento inteiro:
    da HML de 25/12/2026, não uma configuração de produção. Não inclua segredos,
    nem copie endpoints/contas de HML para PRD.
 3. Liste **todos** os locks de deploy efetivamente respeitados pelos
-   publicadores. A HML possui o lock OCI do Cérebro; a cooperação da Landing
-   e da Observabilidade não foi comprovada. Antes de ativar, integre/prove
-   um lock compartilhado ou locks específicos que os demais publicadores
-   também adquiram durante toda a promoção. Só então defina
+   publicadores. A inspeção somente leitura de 25/12/2026 confirmou o lock
+   OCI do Cérebro e o lock `/home/mso-landpage/app/deploy.lock` adquirido
+   pelo comando SSH restrito da Landing antes de clone/fetch/build/compose.
+   A central MSO da Observabilidade é implantada manualmente, não pelo
+   wrapper legado `system/deploy/mso-observability-deploy`. O publicador
+   manual deve executar a operação inteira pelo wrapper
+   `mso-observability/mso/with-hml-deploy-lock.py`, que adquire o mesmo lock
+   OCI do Cérebro antes de qualquer renderização ou Compose. Adote-o também
+   nos procedimentos canônicos de reparo/rollback que mutem a central.
+   Antes de ativar, comprove a existência dos dois locks e a recusa de
+   publicação durante sua aquisição pelo mantenedor, e confirme que não
+   existem publicadores alternativos fora desse contrato. Só então defina
    `deployment_interlock_confirmed: true`. Sem prova, mantenha false.
    O runner adquire esses locks e o do provisionamento com `flock`
    durante toda a manutenção; não cria locks de deploy ausentes.
 4. Confirme as unidades do host e dos usuários, Docker rootless com linger,
    restart policies, containers e rotas do contrato. Comprove recuperação
-   em teste controlado; defina `reboot_enabled: true` apenas quando o
-   retorno automático estiver aprovado. Para produção, aguarde ambiente
+   em teste controlado. **Mantenha `reboot_enabled: false` até validar a
+   adoção do gate persistente**: `--stage` instala o verificador root-owned
+   `/usr/local/libexec/mso-maintenance/deploy-allowed.py` e o diretório
+   protegido `/var/lib/mso-maintenance-gate` (root:root 0755). Antes da
+   ativação, instale as versões revisadas do receptor OCI, dos scripts
+   de provisionamento/seed HML do Cérebro e da Landing
+   (`mso-landpage/infra/deploy/mso-hml-deploy-landing` no caminho
+   root-owned já usado pela chave SSH restrita), e adote o wrapper da
+   Observabilidade. Faça backup dos receptores anteriores, confira os
+   diffs, os hashes e as permissões; preserve comandos restritos e
+   chaves existentes. Cada publicador adquire seu lock antes de
+   executar o verificador; ausência/integridade inválida do gate ou
+   marcador presente recusa a publicação antes de mutações.
+   Teste a recusa com fixture e em HML de forma controlada, sem disparar
+   o reboot, e confirme que o bloqueio impede todos os caminhos de deploy.
+   Só habilite reboot após confirmar saúde/reinício real das stacks.
+   Para produção, aguarde ambiente
    real e autorização. Execute `sudo bash manutencao.sh --activate`.
    O instalador recusa arquivos divergentes, só ativa depois do preflight
    e valida a política APT efetiva. Falha de ativação reverte a política
@@ -414,15 +437,21 @@ duplicação, e o runner valida a origem e a política efetiva antes de agir.
 Patches externos, aplicações, imagens e migrações seguem o fluxo de release
 próprio. Uma periodicidade semanal aumenta a janela sem patches em relação
 ao padrão diário; para uma correção crítica, não espere pela rotina.
+Monitore também a execução perdida/falha: código 0 do `unattended-upgrade`
+não comprova que todos os pacotes vulneráveis foram atualizados (por exemplo,
+pacotes retidos por dependências). Verifique os registros e pendências APT.
 
 **Evidência e recuperação:** o runner verifica saúde antes e depois da
 instalação (Cérebro login 200/API anônima 401, Landing e Grafana 200,
 serviços e containers saudáveis com reinício automático). Se o host indicar
 `/run/reboot-required`, o script só reinicia com a opção aprovada e dentro
 da janela. Persiste o identificador do boot anterior em
-`/var/lib/mso-maintenance/reboot-pending.json`; ao voltar, a unidade
+`/var/lib/mso-maintenance-gate/reboot-pending.json` antes de solicitar
+o reboot, ainda sob todos os locks. O marcador root-owned persiste mesmo
+se o comando reboot falhar ou os locks forem liberados durante o shutdown;
+os publicadores consultam-no sob seus respectivos locks. Ao voltar, a unidade
 `mso-maintenance-postboot.service` tenta validar o novo boot e as stacks.
-Só apaga o marcador após sucesso. Os registros `MSO_MAINTENANCE_OK`,
+Só apaga o marcador após novo boot comprovado e todos os checks de saúde aprovados, sob os locks. Os registros `MSO_MAINTENANCE_OK`,
 `MSO_MAINTENANCE_POSTBOOT_OK` e `MSO_MAINTENANCE_FAILED` ficam no journal:
 
 ```bash
@@ -431,8 +460,11 @@ sudo systemctl --failed
 sudo systemctl list-timers --all 'mso-maintenance*'
 ```
 
-Se falhar, não force reboot, não apague o marcador e não reinstale
-containers/bancos. Investigue o journal, confirme a versão e os serviços,
+Se falhar, não apague o marcador nem reinstale containers/bancos. Um reboot
+recusado deixa o deploy inibido; verifique a causa e obtenha autorização para
+reboot controlado. Após novo boot, execute novamente `sudo python3
+/usr/local/libexec/mso-maintenance/weekly.py --post-boot` se necessário;
+mesmo boot ou saúde reprovada não remove o marcador. Investigue o journal, confirme a versão e os serviços,
 restaure acesso/serviços via console/backup se necessário. Para desativar,
 pare **somente fora de execução** o timer e desabilite a unidade pós-boot,
 conserve o marcador se houver validação pendente. Remova a política
@@ -446,8 +478,8 @@ unitários da política APT, concorrência, janela Recife, falha de saúde,
 reinício e pós-boot; verifica sintaxe das unidades e calcula o próximo
 sábado. Nenhuma instalação, reboot, ativação ou execução real é feita no
 Mint. Antes de ativar em HML, revisão independente do diff crítico, prova
-de todos os locks e validação controlada na VPS são obrigatórias. O teste
-de reboot manual da VPS em 25/12 não comprova o timer.
+de todos os locks, adoção do wrapper da Observabilidade e validação
+controlada na VPS são obrigatórias. O teste de reboot manual da VPS em 25/12 não comprova o timer.
 
 ## Resumo dos scripts
 

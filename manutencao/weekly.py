@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 CONFIG = Path("/etc/mso-maintenance/config.json")
-STATE = Path("/var/lib/mso-maintenance")
+STATE = Path("/var/lib/mso-maintenance-gate")
 PENDING = STATE / "reboot-pending.json"
 REBOOT_REQUIRED = Path("/run/reboot-required")
 PROVISION_LOCK = Path("/run/lock/mso-provision.lock")
@@ -189,8 +189,8 @@ def boot_id():
 
 
 def write_pending():
-    STATE.mkdir(mode=0o700, exist_ok=True)
     with PENDING.open("x") as f:
+        os.fchmod(f.fileno(), 0o644)
         json.dump({"boot_id": boot_id(), "requested_at": now().isoformat()}, f)
         f.flush()
         os.fsync(f.fileno())
@@ -203,8 +203,10 @@ def write_pending():
 
 def run_weekly(cfg):
     require(in_window(now(), start=True), "fora da janela de início, sábado 00h Recife")
-    require(not PENDING.exists(), "validação de reboot anterior pendente")
+    require(not os.path.lexists(PENDING), "validação de reboot anterior pendente")
     with deploy_guard(cfg):
+        # Reavalie sob lock: outro executor pode ter criado o marcador entre o teste e a aquisição.
+        require(not os.path.lexists(PENDING), "validação de reboot anterior pendente")
         verify_os()
         verify_policy()
         verify_health(cfg)
@@ -225,22 +227,29 @@ def run_weekly(cfg):
 
 
 def post_boot(cfg):
-    if not PENDING.exists():
+    if not os.path.lexists(PENDING):
         return
-    marker = json.loads(PENDING.read_text())
-    require(marker["boot_id"] != boot_id(), "novo boot ainda não comprovado")
-    deadline = time.monotonic() + 300
-    while True:
+    with deploy_guard(cfg):
+        require(stat.S_ISREG(PENDING.lstat().st_mode), "marcador de reboot inválido")
+        marker = json.loads(PENDING.read_text())
+        require(marker["boot_id"] != boot_id(), "novo boot ainda não comprovado")
+        deadline = time.monotonic() + 300
+        while True:
+            try:
+                require(not REBOOT_REQUIRED.exists(), "reboot ainda pendente")
+                verify_health(cfg)
+                break
+            except MaintenanceError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(5)
+        PENDING.unlink()
+        fd = os.open(STATE, os.O_DIRECTORY)
         try:
-            require(not REBOOT_REQUIRED.exists(), "reboot ainda pendente")
-            verify_health(cfg)
-            break
-        except MaintenanceError:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(5)
-    PENDING.unlink()
-    print("MSO_MAINTENANCE_POSTBOOT_OK", flush=True)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        print("MSO_MAINTENANCE_POSTBOOT_OK", flush=True)
 
 
 def main():
@@ -252,6 +261,9 @@ def main():
     args = parser.parse_args()
     require(os.geteuid() == 0, "execute no host com sudo")
     cfg = load_config()
+    info = STATE.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
+            "diretório do bloqueio de reboot ausente ou inválido")
     if args.action == "run":
         run_weekly(cfg)
     elif args.action == "post-boot":
@@ -260,6 +272,7 @@ def main():
         verify_policy()
     else:
         with deploy_guard(cfg):
+            require(not os.path.lexists(PENDING), "validação de reboot anterior pendente")
             verify_health(cfg)
         print("MSO_MAINTENANCE_CHECK_OK (sem instalar patches ou reiniciar)")
 

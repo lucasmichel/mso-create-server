@@ -3,7 +3,8 @@
   "reboot_enabled": false,
   "deployment_interlock_confirmed": false,
   "deploy_locks": [
-    "/home/mso-cerebro-hml/state/oci-cutover.lock"
+    "/home/mso-cerebro-hml/state/oci-cutover.lock",
+    "/home/mso-landpage/app/deploy.lock"
   ],
   "system_services": ["cloudflared.service", "redis-server.service"],
   "docker_groups": [
