@@ -202,6 +202,8 @@ ambiente_install_base() {
   local packages=(ca-certificates curl gnupg)
   if [[ "$1" == dev ]]; then
     packages+=(git make openssl)
+  else
+    packages+=(python3 unattended-upgrades)
   fi
   ambiente_apt install -y --no-install-recommends "${packages[@]}"
 }

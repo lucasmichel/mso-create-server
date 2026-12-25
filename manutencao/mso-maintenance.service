@@ -1,0 +1,10 @@
+[Unit]
+Description=MSO - atualizar segurança do host
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/mso-maintenance/weekly.py --run
+TimeoutStartSec=infinity
+UMask=0077

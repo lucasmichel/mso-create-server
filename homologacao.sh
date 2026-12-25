@@ -10,7 +10,8 @@ Prepara o host Ubuntu 26.04 para homologação MSO.
 Uso: sudo bash homologacao.sh [--check]
 
 Instala Docker Engine/Compose e configura PostgreSQL 18 e Redis em loopback
-nas portas 15432/16379. Não abre firewall nem inicia Compose: a stack HML ainda
+nas portas 15432/16379. Prepara os arquivos da manutenção semanal sem ativá-la.
+Não abre firewall nem inicia Compose: a stack HML ainda
 não tem serviços versionados. Defina IP privado, rede dos containers e regras
 de acesso antes de permitir conexões dos containers aos bancos.
 EOF
@@ -24,6 +25,7 @@ ambiente_install_base hml
 ambiente_install_docker rootful
 ambiente_install_host_data_packages hml
 ambiente_configure_staging_data
+bash "$SCRIPT_DIR/manutencao.sh" --stage
 
 cat <<'EOF'
 Host de homologação preparado. Os serviços Docker de aplicação continuam

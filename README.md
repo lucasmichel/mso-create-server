@@ -181,15 +181,16 @@ com `sudo fail2ban-client -t`, reinicie o serviço e confira
 `sudo fail2ban-client status sshd`. Confira IPv4/IPv6 e o backend de bloqueio.
 
 Ative as atualizações com `sudo dpkg-reconfigure --priority=low unattended-upgrades`
-e confira `sudo unattended-upgrade --dry-run --debug`. Defina uma janela de
-reinicialização e uma rotina de revisão dos pacotes Docker, PGDG e Redis, cujas
-origens externas não entram na configuração padrão do Ubuntu.
+e confira `sudo unattended-upgrade --dry-run --debug`. Não habilite reboot automático pelo APT.
+A [rotina semanal MSO](#manutenção-semanal-de-segurança-da-vps) substitui a instalação
+periódica nativa somente depois de ativada, preservando a atualização de índices.
+Docker, PGDG, Redis e outras origens externas exigem revisão separada.
 [Atualizações automáticas do Ubuntu](https://ubuntu.com/server/docs/how-to/software/automatic-updates/).
 
 ## 2. Copiar os scripts para a VPS
 
-Os entrypoints dependem de `ambientes/lib.sh`; copie também esse arquivo. Os
-exemplos abaixo incluem o script de auditoria.
+Os entrypoints dependem de `ambientes/lib.sh`. Copie também `manutencao.sh` e
+o diretório `manutencao/` (unidades, política e script). Os exemplos incluem auditoria.
 
 ### A partir de Linux ou WSL
 
@@ -198,10 +199,11 @@ No computador, entre na pasta local deste repositório e substitua o IP:
 ```bash
 cd /caminho/para/mso-create-server
 ssh msoadmin@IP_DA_VPS 'mkdir -p /home/msoadmin/mso-create-server/ambientes'
-scp README.md desenvolvimento.sh homologacao.sh producao.sh verificar.sh \
+scp README.md desenvolvimento.sh homologacao.sh producao.sh verificar.sh manutencao.sh \
   msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/
 scp ambientes/lib.sh \
   msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/ambientes/
+scp -r manutencao msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/
 ```
 
 Se o repositório estiver em outro lugar, ajuste somente o caminho do `cd`.
@@ -214,10 +216,11 @@ pelos seus valores:
 ```powershell
 Set-Location 'C:\caminho\para\mso-create-server'
 ssh msoadmin@IP_DA_VPS "mkdir -p /home/msoadmin/mso-create-server/ambientes"
-scp .\README.md .\desenvolvimento.sh .\homologacao.sh .\producao.sh .\verificar.sh `
+scp .\README.md .\desenvolvimento.sh .\homologacao.sh .\producao.sh .\verificar.sh .\manutencao.sh `
   msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/
 scp .\ambientes\lib.sh `
   msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/ambientes/
+scp -r .\manutencao msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/
 ```
 
 O Windows 10/11 atual inclui `ssh` e `scp` como recursos OpenSSH. Se os
@@ -353,6 +356,99 @@ ferramentas instaladas no host.
   restauração isolado. Defina alertas de CPU, memória, disco, inodes e falhas
   de backup. Revise NTP e o diário de autenticação com `journalctl -u ssh`.
 
+## Manutenção semanal de segurança da VPS
+
+**Responsabilidade:** o `mso-create-server` mantém host, unidades e scripts;
+o `mso-observability` pode consumir os resultados do journal e apresentar
+falhas (integração/alerta real ainda não comprovados). Não rode GitHub Actions
+nem reconstrua imagens Docker para aplicar patches do sistema operacional.
+
+**Agendamento:** sábado, 00h00 **America/Recife** (03h00 UTC);
+`OnCalendar=Sat *-*-* 00:00:00 America/Recife`, sem atraso aleatório e sem
+execução atrasada por desligamento. O início só é aceito entre 00h00 e
+00h14; o reboot, quando necessário, somente antes das 02h. Se houver sessão
+humana, lock ocupado, falha de saúde ou conflito APT, a execução falha sem
+forçar a instalação/reinicialização. Não retome automaticamente fora da janela.
+Correção urgente não precisa esperar sábado: faça manutenção autorizada
+separadamente.
+
+**Instalação e ativação são etapas distintas.** Os bootstraps de HML/PRD
+instalam as unidades e o runner com `--stage`, mas não ativam a rotina
+enquanto a aplicação, os bancos, os serviços/túneis e os locks não forem
+confirmados. A rotina nativa de segurança do Ubuntu permanece ativa até a
+ativação. Em uma VPS existente, não reexecute o provisionamento inteiro:
+
+1. Confira identidade, acesso SSH/console, backup recuperável, espaço em disco
+   e as dependências `python3`, `unattended-upgrades`, `curl`, `systemd`.
+2. Execute `sudo bash manutencao.sh --stage` na revisão verificada. Crie
+   `/etc/mso-maintenance/config.json`, root:root 0600, com o contrato real do
+   ambiente. O arquivo `manutencao/hml.example.json` é apenas ponto de partida
+   da HML de 25/12/2026, não uma configuração de produção. Não inclua segredos,
+   nem copie endpoints/contas de HML para PRD.
+3. Liste **todos** os locks de deploy efetivamente respeitados pelos
+   publicadores. A HML possui o lock OCI do Cérebro; a cooperação da Landing
+   e da Observabilidade não foi comprovada. Antes de ativar, integre/prove
+   um lock compartilhado ou locks específicos que os demais publicadores
+   também adquiram durante toda a promoção. Só então defina
+   `deployment_interlock_confirmed: true`. Sem prova, mantenha false.
+   O runner adquire esses locks e o do provisionamento com `flock`
+   durante toda a manutenção; não cria locks de deploy ausentes.
+4. Confirme as unidades do host e dos usuários, Docker rootless com linger,
+   restart policies, containers e rotas do contrato. Comprove recuperação
+   em teste controlado; defina `reboot_enabled: true` apenas quando o
+   retorno automático estiver aprovado. Para produção, aguarde ambiente
+   real e autorização. Execute `sudo bash manutencao.sh --activate`.
+   O instalador recusa arquivos divergentes, só ativa depois do preflight
+   e valida a política APT efetiva. Falha de ativação reverte a política
+   criada nessa tentativa, mantendo as configurações anteriores.
+5. Confira `systemctl list-timers --all 'mso-maintenance*'` e
+   `sudo python3 /usr/local/libexec/mso-maintenance/weekly.py --check-policy`.
+   Esses comandos não são prova de uma execução semanal real.
+
+**O que roda:** `apt-get update` com erro em qualquer índice, simulação e
+execução de `unattended-upgrade` restritas à origem Ubuntu security,
+sem autoremove, sem atualização de distribuição e sem reboot delegado ao
+APT. O agendamento nativo pode continuar atualizando índices; o arquivo
+`99zz-mso-weekly-security` define a instalação periódica como 0 para evitar
+duplicação, e o runner valida a origem e a política efetiva antes de agir.
+Patches externos, aplicações, imagens e migrações seguem o fluxo de release
+próprio. Uma periodicidade semanal aumenta a janela sem patches em relação
+ao padrão diário; para uma correção crítica, não espere pela rotina.
+
+**Evidência e recuperação:** o runner verifica saúde antes e depois da
+instalação (Cérebro login 200/API anônima 401, Landing e Grafana 200,
+serviços e containers saudáveis com reinício automático). Se o host indicar
+`/run/reboot-required`, o script só reinicia com a opção aprovada e dentro
+da janela. Persiste o identificador do boot anterior em
+`/var/lib/mso-maintenance/reboot-pending.json`; ao voltar, a unidade
+`mso-maintenance-postboot.service` tenta validar o novo boot e as stacks.
+Só apaga o marcador após sucesso. Os registros `MSO_MAINTENANCE_OK`,
+`MSO_MAINTENANCE_POSTBOOT_OK` e `MSO_MAINTENANCE_FAILED` ficam no journal:
+
+```bash
+sudo journalctl -u mso-maintenance.service -u mso-maintenance-postboot.service
+sudo systemctl --failed
+sudo systemctl list-timers --all 'mso-maintenance*'
+```
+
+Se falhar, não force reboot, não apague o marcador e não reinstale
+containers/bancos. Investigue o journal, confirme a versão e os serviços,
+restaure acesso/serviços via console/backup se necessário. Para desativar,
+pare **somente fora de execução** o timer e desabilite a unidade pós-boot,
+conserve o marcador se houver validação pendente. Remova a política
+`/etc/apt/apt.conf.d/99zz-mso-weekly-security` somente se for comprovadamente
+idêntica ao arquivo versionado; confirme então que a configuração nativa de
+segurança e o timer `apt-daily-upgrade.timer` voltaram ao estado anterior.
+Não remova serviços desconhecidos nem use rollback de pacote sem análise.
+
+**Validação local e limite:** `bash tests/bootstrap.sh` inclui fixtures
+unitários da política APT, concorrência, janela Recife, falha de saúde,
+reinício e pós-boot; verifica sintaxe das unidades e calcula o próximo
+sábado. Nenhuma instalação, reboot, ativação ou execução real é feita no
+Mint. Antes de ativar em HML, revisão independente do diff crítico, prova
+de todos os locks e validação controlada na VPS são obrigatórias. O teste
+de reboot manual da VPS em 25/12 não comprova o timer.
+
 ## Resumo dos scripts
 
 | Script | Pré-requisito | Resultado |
@@ -361,6 +457,7 @@ ferramentas instaladas no host.
 | `homologacao.sh` | VPS Ubuntu 26.04 com `sudo`, SSH funcional e sem serviços/cluster de banco conflitantes. | Docker + Compose e PostgreSQL/Redis restritos a loopback; aplicação HML não é implantada. |
 | `producao.sh` | VPS Ubuntu 26.04 com `sudo` e SSH funcional. | Docker + Compose; aplicação, banco, firewall, backup e observabilidade ainda precisam de configuração aprovada. |
 | `verificar.sh` | Ubuntu com `sudo`. | Auditoria de SSH, rede, firewall, Docker, atualizações e recursos. |
+| `manutencao.sh` | VPS Ubuntu 26.04, contrato e locks validados para ativação. | Instala a rotina; ativação explícita para janela semanal de segurança. |
 
 Os scripts não alteram SSH, firewall, contas humanas, segredos de aplicação ou
 deploys. O repositório `mso-observability` possui seu próprio fluxo. O legado

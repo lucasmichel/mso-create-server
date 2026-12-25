@@ -1,0 +1,12 @@
+[Unit]
+Description=MSO - janela semanal de segurança do host
+
+[Timer]
+OnCalendar=Sat *-*-* 00:00:00 America/Recife
+AccuracySec=1s
+RandomizedDelaySec=0
+Persistent=false
+Unit=mso-maintenance.service
+
+[Install]
+WantedBy=timers.target

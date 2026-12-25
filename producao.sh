@@ -9,7 +9,8 @@ case "${1:-}" in
 Prepara apenas a base do host Ubuntu 26.04 para produção MSO.
 Uso: sudo bash producao.sh [--check]
 
-Instala Docker Engine e Compose. Não cria banco, firewall, usuários técnicos,
+Instala Docker Engine e Compose. Prepara, sem ativar, a manutenção semanal.
+Não cria banco, firewall, usuários técnicos,
 segredos ou serviços Compose: produção ainda não tem procedimentos/artefatos
 versionados. Aplique esses componentes somente após definir e revisar seus
 contratos em infra/environments/prod/.
@@ -22,6 +23,7 @@ esac
 ambiente_begin prd "${1:-}"
 ambiente_install_base prd
 ambiente_install_docker rootful
+bash "$SCRIPT_DIR/manutencao.sh" --stage
 
 cat <<'EOF'
 Base Docker instalada para produção. O host ainda não está pronto para receber

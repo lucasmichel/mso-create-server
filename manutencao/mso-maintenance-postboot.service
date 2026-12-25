@@ -1,0 +1,14 @@
+[Unit]
+Description=MSO - validar serviços após reinicialização de manutenção
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/var/lib/mso-maintenance/reboot-pending.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/mso-maintenance/weekly.py --post-boot
+TimeoutStartSec=420
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

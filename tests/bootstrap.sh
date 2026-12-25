@@ -40,9 +40,17 @@ set -e
 ambiente_preflight() { [[ "$1" == hml ]]; }
 (ambiente_begin hml --check; exit 99)
 
-for script in desenvolvimento.sh homologacao.sh producao.sh verificar.sh; do
+for script in desenvolvimento.sh homologacao.sh producao.sh verificar.sh manutencao.sh; do
   bash "$script" --help >/dev/null
   if bash "$script" --opcao-invalida >/dev/null 2>&1; then
     exit 1
   fi
 done
+
+PYTHONDONTWRITEBYTECODE=1 python3 tests/maintenance.py
+systemd-analyze verify manutencao/mso-maintenance.timer manutencao/mso-maintenance.service manutencao/mso-maintenance-postboot.service
+calendar="$(systemd-analyze calendar --base-time='2026-12-25 12:00:00 UTC' --iterations=2 \
+  'Sat *-*-* 00:00:00 America/Recife')"
+printf '%s\n' "$calendar"
+grep -q '2026-12-26 03:00:00 UTC' <<< "$calendar"
+grep -q '2027-01-02 03:00:00 UTC' <<< "$calendar"

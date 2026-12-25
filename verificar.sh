@@ -47,7 +47,7 @@ report 'Filtro Docker IPv6 (backend iptables)' ip6tables -S DOCKER-USER
 report 'Regras nftables' nft list ruleset
 report 'Containers publicados pelo Docker de sistema' docker_publications
 report 'Fail2ban para SSH' fail2ban-client status sshd
-report 'Timers de atualização' systemctl list-timers --all 'apt-daily*'
+report 'Timers de atualização' systemctl list-timers --all 'apt-daily*' 'mso-maintenance*'
 report 'Sincronização de horário' timedatectl status
 report 'Espaço em disco' df -h / /var
 report 'Inodes' df -i / /var

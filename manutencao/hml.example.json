@@ -1,0 +1,38 @@
+{
+  "profile": "hml",
+  "reboot_enabled": false,
+  "deployment_interlock_confirmed": false,
+  "deploy_locks": [
+    "/home/mso-cerebro-hml/state/oci-cutover.lock"
+  ],
+  "system_services": ["cloudflared.service", "redis-server.service"],
+  "docker_groups": [
+    {
+      "user": "mso-landpage",
+      "services": ["docker.service"],
+      "containers": ["mso-landpage-web-1"]
+    },
+    {
+      "user": "mso-cerebro-hml",
+      "services": ["docker.service", "mso-hml-pg.service", "mso-hml-redis.service"],
+      "containers": [
+        "cer-hml-preview-api-1",
+        "cer-hml-preview-php-fpm-1",
+        "cer-hml-preview-front-1",
+        "cer-hml-preview-telemetria-1",
+        "cer-hml-preview-edge-1",
+        "mso-cerebro-email-hml-relay-1",
+        "obs-observabilidade-grafana-1",
+        "obs-observabilidade-loki-1",
+        "obs-observabilidade-victoriametrics-1",
+        "obs-observabilidade-alloy-1"
+      ]
+    }
+  ],
+  "http_checks": [
+    {"name": "cerebro", "url": "https://hml-cerebro.meusistemaonline.app.br/login", "status": 200},
+    {"name": "api_anon", "url": "https://hml-cerebro.meusistemaonline.app.br/gerencia/api/parametros", "status": 401},
+    {"name": "landing", "url": "https://hml.meusistemaonline.app.br/", "status": 200},
+    {"name": "grafana", "url": "http://127.0.0.1:13030/login", "status": 200}
+  ]
+}
