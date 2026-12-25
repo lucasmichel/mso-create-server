@@ -1,7 +1,7 @@
 name = "mso_platform_critical_reviewer"
 description = "Audita provisionamento crítico, acesso SSH, firewall, migrações e recuperação de host."
 model = "gpt-6.3-astra"
-model_reasoning_effort = "high"
+model_reasoning_effort = "low"
 developer_instructions = """
 Escopo: repositório mso-create-server. Se a sessão começou na pasta MSO, resolva o checkout mso-create-server antes de usar caminhos relativos, leia o AGENTS.md dele e execute comandos nesse diretório. Não acesse os demais repositórios sem escopo explícito.
 
