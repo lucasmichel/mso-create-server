@@ -97,6 +97,44 @@ ambiente_existing_matches() {
   fi
 }
 
+ambiente_validate_protected_file() {
+  local path="$1" owner="${2:-0}" group="${3:-0}" mode
+  [[ ! -L "$path" && -f "$path" ]] || return 1
+  [[ "$(stat -c '%u:%g' -- "$path")" == "$owner:$group" ]] || return 1
+  mode="$(stat -c '%a' -- "$path")"
+  (( (8#$mode & 022) == 0 && (8#$mode & 07000) == 0 ))
+}
+
+ambiente_validate_protected_directory() {
+  local path="$1" owner="${2:-0}" group="${3:-0}" mode
+  [[ ! -L "$path" && -d "$path" ]] || return 1
+  [[ "$(stat -c '%u:%g' -- "$path")" == "$owner:$group" ]] || return 1
+  mode="$(stat -c '%a' -- "$path")"
+  (( (8#$mode & 022) == 0 && (8#$mode & 07000) == 0 ))
+}
+
+ambiente_validate_maintenance_unit_state() {
+  local unit="$1" load_state="$2" enabled_state="$3"
+  [[ "$load_state" == not-found ]] && [[ "$enabled_state" == not-found || -z "$enabled_state" ]] && return 0
+  [[ "$load_state" == loaded ]] || return 1
+  if [[ "$unit" == mso-maintenance.service ]]; then
+    [[ "$enabled_state" == static ]]
+  else
+    [[ "$enabled_state" == disabled ]]
+  fi
+}
+
+ambiente_existing_protected_matches() {
+  local path="$1" owner="$2" group="$3"
+  shift 3
+  if [[ ! -e "$path" && ! -L "$path" ]]; then
+    return 0
+  fi
+  ambiente_validate_protected_file "$path" "$owner" "$group" ||
+    ambiente_fail "arquivo privilegiado existente inseguro em $path."
+  ambiente_existing_matches "$path" "$@"
+}
+
 ambiente_check_source() {
   local expected="$1" repo_host="$2" path
   shift 2

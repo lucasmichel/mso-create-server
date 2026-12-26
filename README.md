@@ -191,8 +191,47 @@ Docker, PGDG, Redis e outras origens externas exigem revisão separada.
 
 Os entrypoints dependem de `ambientes/lib.sh`. Copie também `manutencao.sh` e
 o diretório `manutencao/` (unidades, política e script). Os exemplos incluem auditoria.
+Para manutenção privilegiada, não execute `manutencao.sh` a partir de diretório
+gravável pela conta SSH. O instalador exige um checkout root-owned e não gravável
+por grupo/outros em toda a hierarquia; os arquivos instalados e as unidades também
+precisam ser regulares, `root:root` e não graváveis por terceiros.
 
-### A partir de Linux ou WSL
+### Fonte privada para a manutenção
+
+Exporte uma revisão verificada por `git archive`, copie o arquivo por SSH e confira
+o mesmo SHA-256 localmente e na VPS. Instale primeiro a cópia em arquivo privado
+root-owned, compare seu hash, extraia em um caminho novo sob `/usr/local/src` e
+execute daquele checkout. Se o caminho da revisão já existir, interrompa para
+comparar a árvore completa; não o reutilize automaticamente.
+
+```bash
+MSO_MAINT_REV="$(git rev-parse develop)"
+MSO_MAINT_ARCHIVE="/tmp/mso-create-server-${MSO_MAINT_REV}.tar"
+git archive --format=tar "$MSO_MAINT_REV" > "$MSO_MAINT_ARCHIVE"
+sha256sum "$MSO_MAINT_ARCHIVE"
+scp "$MSO_MAINT_ARCHIVE" admin@IP_DA_VPS:/home/admin/
+```
+
+Na VPS, compare o hash do arquivo em `/home/admin/` com o valor observado no
+Mint; em seguida:
+
+```bash
+MSO_MAINT_REV='<revisao-verificada>'
+MSO_MAINT_ARCHIVE="/home/admin/mso-create-server-${MSO_MAINT_REV}.tar"
+MSO_MAINT_ROOT="/usr/local/src/mso-create-server/${MSO_MAINT_REV}"
+sudo install -d -o root -g root -m 0755 /usr/local/src/mso-create-server
+sudo mkdir -m 0755 "$MSO_MAINT_ROOT"
+sudo install -o root -g root -m 0600 "$MSO_MAINT_ARCHIVE" "/root/mso-create-server-${MSO_MAINT_REV}.tar"
+sudo sha256sum "/root/mso-create-server-${MSO_MAINT_REV}.tar"
+sudo tar --no-same-owner --no-same-permissions -xf "/root/mso-create-server-${MSO_MAINT_REV}.tar" -C "$MSO_MAINT_ROOT"
+sudo chown -R root:root "$MSO_MAINT_ROOT"
+sudo find "$MSO_MAINT_ROOT" -type d -exec chmod 0755 {} +
+sudo find "$MSO_MAINT_ROOT" -type f -exec chmod 0644 {} +
+sudo rm -- "/root/mso-create-server-${MSO_MAINT_REV}.tar"
+sudo bash "$MSO_MAINT_ROOT/manutencao.sh" --stage
+```
+
+### Cópia de apoio para uso sem privilégios
 
 No computador, entre na pasta local deste repositório e substitua o IP:
 
@@ -208,7 +247,7 @@ scp -r manutencao msoadmin@IP_DA_VPS:/home/msoadmin/mso-create-server/
 
 Se o repositório estiver em outro lugar, ajuste somente o caminho do `cd`.
 
-### A partir do Windows PowerShell
+### Cópia de apoio a partir do Windows PowerShell
 
 Abra o PowerShell na pasta local do repositório. Troque o caminho local e o IP
 pelos seus valores:
@@ -280,12 +319,14 @@ rootless. Ele não clona o produto nem executa os comandos `make` por você.
 
 ### Homologação — VPS
 
-Execute o pré-voo e depois o provisionamento:
+Instale uma revisão verificada em uma árvore `root:root` antes de executar os
+scripts privilegiados. Use o procedimento de `git archive` da seção
+“Fonte privada para a manutenção” acima e mantenha todos os arquivos desse
+checkout sob `/usr/local/src/mso-create-server/<revisão>`. Depois execute:
 
 ```bash
-cd /home/msoadmin/mso-create-server
-sudo bash homologacao.sh --check
-sudo bash homologacao.sh
+sudo bash /usr/local/src/mso-create-server/<revisão>/homologacao.sh --check
+sudo bash /usr/local/src/mso-create-server/<revisão>/homologacao.sh
 ```
 
 O script instala Docker Engine/Compose, PostgreSQL 18 e Redis. Os bancos ficam
@@ -311,12 +352,12 @@ privadas com autenticação e firewall restritos.
 
 ### Produção — VPS
 
-Execute:
+Instale uma revisão verificada em uma árvore `root:root` antes de executar os
+scripts privilegiados, conforme o procedimento abaixo. Depois execute:
 
 ```bash
-cd /home/msoadmin/mso-create-server
-sudo bash producao.sh --check
-sudo bash producao.sh
+sudo bash /usr/local/src/mso-create-server/<revisão>/producao.sh --check
+sudo bash /usr/local/src/mso-create-server/<revisão>/producao.sh
 ```
 
 Esse script instala somente Docker Engine/Compose e ferramentas base. Não cria
@@ -380,7 +421,11 @@ ativação. Em uma VPS existente, não reexecute o provisionamento inteiro:
 
 1. Confira identidade, acesso SSH/console, backup recuperável, espaço em disco
    e as dependências `python3`, `unattended-upgrades`, `curl`, `systemd`.
-2. Execute `sudo bash manutencao.sh --stage` na revisão verificada. Crie
+2. Execute `sudo bash /usr/local/src/mso-create-server/<revisão>/manutencao.sh --stage`
+   na fonte privada root-owned verificada. O instalador recusa caminhos de origem
+   graváveis por terceiros, arquivos privilegiados preexistentes sem `root:root`
+   e permissões seguras, unidades desviadas/drop-ins ou timers ativos/habilitados.
+   `--stage` não ativa o timer nem altera APT. Crie
    `/etc/mso-maintenance/config.json`, root:root 0600, com o contrato real do
    ambiente. O arquivo `manutencao/hml.example.json` é apenas ponto de partida
    da HML de 25/12/2026, não uma configuração de produção. Não inclua segredos,
